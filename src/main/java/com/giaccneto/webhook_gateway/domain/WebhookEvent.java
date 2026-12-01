@@ -1,15 +1,42 @@
 package com.giaccneto.webhook_gateway.domain;
 
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+
 import java.time.Instant;
 
+@Entity
+@Table(name = "webhook_events")
 public class WebhookEvent {
 
-    private final Long id;
-    private final String externalId;
-    private final String source;
-    private final EventType eventType;
-    private final String payload;
-    private final Instant receivedAt;
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String externalId;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String source;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private EventType eventType;
+
+    @Column(nullable = false, columnDefinition = "text")
+    private String payload;
+
+    @Column(nullable = false)
+    private Instant receivedAt;
+
+    protected WebhookEvent() {
+    }
 
 
     private void validate(String value, String fieldName){

@@ -1,46 +1,107 @@
 package com.giaccneto.webhook_gateway.controller;
 
-
+import com.giaccneto.webhook_gateway.domain.EventType;
+import com.giaccneto.webhook_gateway.domain.WebhookEvent;
+import com.giaccneto.webhook_gateway.repository.WebhookEventRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public class WebhookControllerTest {
 
     @Autowired
     private MockMvc mockMvc;
 
-    @Test
-    public void shouldReceiveValidWebhook() throws Exception {
+    @Autowired
+    private WebhookEventRepository webhookEventRepository;
 
+    @BeforeEach
+    void clearEvents() {
+        webhookEventRepository.deleteAll();
+    }
+
+    @ParameterizedTest
+    @EnumSource(EventType.class)
+    public void shouldReceiveAndPersistValidWebhook(EventType eventType) throws Exception {
+
+        Instant beforeRequest = Instant.now().truncatedTo(ChronoUnit.MICROS);
         String json = """
                 {
                     "externalId": "evt-001",
                     "source": "payment-system",
                     "payload": "{\\"amount\\":150.00}",
-                    "eventType": "PAYMENT_APPROVED"
+                    "eventType": "%s"
                 }
-                """;
+                """.formatted(eventType);
         mockMvc.perform(post("/webhooks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(json))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.externalId").value("evt-001"))
                 .andExpect(jsonPath("$.source").value("payment-system"))
-                .andExpect(jsonPath("$.eventType").value("PAYMENT_APPROVED"))
+                .andExpect(jsonPath("$.eventType").value(eventType.name()))
                 .andExpect(jsonPath("$.message").value("Webhook received"))
                 .andExpect(jsonPath("$.receivedAt").exists())
                 .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
 
+        WebhookEvent event = onlyPersistedEvent();
+        assertNotNull(event.getId());
+        assertEquals("evt-001", event.getExternalId());
+        assertEquals("payment-system", event.getSource());
+        assertEquals(eventType, event.getEventType());
+        assertEquals("{\"amount\":150.00}", event.getPayload());
+        assertNotNull(event.getReceivedAt());
+        assertFalse(event.getReceivedAt().isBefore(beforeRequest));
+        assertFalse(event.getReceivedAt().isAfter(Instant.now()));
+    }
+
+    @Test
+    public void shouldPersistLongFieldsWithoutTruncation() throws Exception {
+        String externalId = "e".repeat(300);
+        String source = "s".repeat(300);
+        String payload = "p".repeat(10_000);
+        String json = """
+                {
+                    "externalId": "%s",
+                    "source": "%s",
+                    "payload": "%s",
+                    "eventType": "PAYMENT_APPROVED"
+                }
+                """.formatted(externalId, source, payload);
+
+        mockMvc.perform(post("/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.externalId").value(externalId))
+                .andExpect(jsonPath("$.source").value(source))
+                .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
+
+        WebhookEvent event = onlyPersistedEvent();
+        assertEquals(externalId, event.getExternalId());
+        assertEquals(source, event.getSource());
+        assertEquals(payload, event.getPayload());
     }
 
     @Test
@@ -61,6 +122,7 @@ public class WebhookControllerTest {
                 .andExpect(jsonPath("$.externalId").value("must not be blank"))
                 .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
 
+        assertEquals(0, webhookEventRepository.count());
     }
 
     @Test
@@ -81,6 +143,7 @@ public class WebhookControllerTest {
                 .andExpect(jsonPath("$.source").value("must not be blank"))
                 .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
 
+        assertEquals(0, webhookEventRepository.count());
     }
 
     @Test
@@ -101,6 +164,7 @@ public class WebhookControllerTest {
                 .andExpect(jsonPath("$.error")
                         .value("Invalid request body or unsupported field value"));
 
+        assertEquals(0, webhookEventRepository.count());
     }
 
     @Test
@@ -117,6 +181,14 @@ public class WebhookControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error")
                         .value("Invalid request body or unsupported field value"));
+
+        assertEquals(0, webhookEventRepository.count());
+    }
+
+    private WebhookEvent onlyPersistedEvent() {
+        List<WebhookEvent> events = webhookEventRepository.findAll();
+        assertEquals(1, events.size());
+        return events.get(0);
     }
 
 }
