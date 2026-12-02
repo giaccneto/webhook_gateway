@@ -32,4 +32,12 @@ public class GlobalExceptionHandler {
         errors.put("error", "Invalid request body or unsupported field value");
         return new ResponseEntity<>(errors, HttpStatus.BAD_REQUEST);
     }
+
+    @ExceptionHandler(WebhookNotFoundException.class)
+    public ResponseEntity<Map<String, String>> handleWebhookNotFound(WebhookNotFoundException exception){
+        Map<String, String> error = Map.of("error", exception.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.NOT_FOUND);
+
+    }
+
 }

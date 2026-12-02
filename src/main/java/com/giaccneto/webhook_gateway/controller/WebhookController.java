@@ -7,10 +7,7 @@ import com.giaccneto.webhook_gateway.dto.WebhookResponse;
 import com.giaccneto.webhook_gateway.service.WebhookService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 @RestController
 @RequestMapping("/webhooks")
@@ -37,6 +34,21 @@ public class WebhookController {
 
         return ResponseEntity.ok(response);
     }
+
+    @GetMapping("/{id}")
+    public ResponseEntity<WebhookResponse> findById(@PathVariable Long id) {
+        WebhookEvent event = webhookService.findById(id);
+        WebhookResponse response = new WebhookResponse(
+                event.getExternalId(),
+                event.getSource(),
+                event.getEventType(),
+                event.getReceivedAt(),
+                "Webhook found"
+
+                );
+        return ResponseEntity.ok(response);
+    }
+
 
 }
 
