@@ -221,8 +221,20 @@ public class WebhookControllerTest {
                 .andExpect(jsonPath("$.receivedAt").exists())
                 .andExpect(jsonPath("$.message").value("Webhook found"));
         assertEquals(1, webhookEventRepository.count());//conta os registros do banco
+    }
 
+    @Test
+    void shouldRejectUnknownWebhookId() throws Exception {
 
+        // Arrange
+        Long id = 9999L;
+
+        // Act
+        mockMvc.perform(get("/webhooks/{id}", id))
+                .andExpect(status()
+                        .isNotFound())
+                .andExpect(jsonPath("$.error").value("Webhook not found with id: " + id));
+                assertEquals(0, webhookEventRepository.count());
     }
 
 }
