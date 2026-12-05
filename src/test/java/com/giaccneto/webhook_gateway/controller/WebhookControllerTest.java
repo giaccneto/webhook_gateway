@@ -14,6 +14,8 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -189,6 +191,38 @@ public class WebhookControllerTest {
         List<WebhookEvent> events = webhookEventRepository.findAll();
         assertEquals(1, events.size());
         return events.get(0);
+    }
+
+    @Test
+    public void shouldFindWebhookById() throws Exception {
+
+        //criando o evento
+        WebhookEvent event = new WebhookEvent("evt-001",
+                "payment-system",
+                EventType.PAYMENT_APPROVED,
+                "{\"amount\":150.00}",
+                Instant.now(),
+                null);
+
+        //persistindo no banco
+        WebhookEvent savedEvent = webhookEventRepository.save(event);
+        //recupera o id
+        Long id = savedEvent.getId();
+
+        //requisição get com o mocMvc logo a verificação com o JsonPath
+        mockMvc.perform(get("/webhooks/{id}", id))
+                .andExpect(status()
+                        .isOk())
+                .andExpect(jsonPath("$.externalId")
+                        .value("evt-001"))
+                .andExpect(jsonPath("$.source").value("payment-system"))
+                .andExpect(jsonPath("$.payload").doesNotHaveJsonPath())// não tem payload na resposta
+                .andExpect(jsonPath("$.eventType").value("PAYMENT_APPROVED"))
+                .andExpect(jsonPath("$.receivedAt").exists())
+                .andExpect(jsonPath("$.message").value("Webhook found"));
+        assertEquals(1, webhookEventRepository.count());//conta os registros do banco
+
+
     }
 
 }
