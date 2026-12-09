@@ -40,4 +40,10 @@ public class GlobalExceptionHandler {
 
     }
 
+    @ExceptionHandler(WebhookConflictException.class)
+    public ResponseEntity<Map<String, String>> handleWebhookConflict(WebhookConflictException exception){
+        Map<String, String> error = Map.of("error", exception.getMessage());
+        return new ResponseEntity<>(error, HttpStatus.CONFLICT);
+    }
+
 }
