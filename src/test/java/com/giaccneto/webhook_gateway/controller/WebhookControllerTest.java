@@ -237,4 +237,44 @@ public class WebhookControllerTest {
                 assertEquals(0, webhookEventRepository.count());
     }
 
+    @Test
+    void shouldNotPersistDuplicateWebhook() throws Exception {
+
+        // Arrange
+        String json = """
+                {
+                    "externalId": "evt-001",
+                    "source": "payment-system",
+                    "payload": "{\\"amount\\":150.00}",
+                    "eventType": "PAYMENT_APPROVED"
+                }
+                """;
+
+        // Act
+        mockMvc.perform(post("/webhooks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json))
+                        .andExpect(status().isOk())
+                                .andExpect(jsonPath("$.externalId").value("evt-001"))
+                                .andExpect(jsonPath("$.source").value("payment-system"))
+                                .andExpect(jsonPath("$.eventType").value("PAYMENT_APPROVED"))
+                                .andExpect(jsonPath("$.message").value("Webhook received"))
+                                .andExpect(jsonPath("$.receivedAt").exists())
+                                .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
+
+        mockMvc.perform(post("/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(json))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.externalId").value("evt-001"))
+                .andExpect(jsonPath("$.source").value("payment-system"))
+                .andExpect(jsonPath("$.eventType").value("PAYMENT_APPROVED"))
+                .andExpect(jsonPath("$.message").value("Webhook received"))
+                .andExpect(jsonPath("$.receivedAt").exists())
+                .andExpect(jsonPath("$.payload").doesNotHaveJsonPath());
+
+        // Assert
+        assertEquals(1,webhookEventRepository.count());
+    }
+
 }
