@@ -14,15 +14,13 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
+import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -276,5 +274,97 @@ public class WebhookControllerTest {
         // Assert
         assertEquals(1,webhookEventRepository.count());
     }
+
+    @Test
+    void shouldAcceptSameExternalIdFromDifferentSources()
+            throws Exception {
+
+        // Arrange
+        String json1 = """
+                {
+                    "externalId": "evt-001",
+                    "source": "payment-system",
+                    "payload": "{\\"amount\\":150.00}",
+                    "eventType": "PAYMENT_APPROVED"
+                }
+                """;
+        String json2 = """
+                {
+                    "externalId": "evt-001",
+                    "source": "banking-system",
+                    "payload": "{\\"amount\\":150.00}",
+                    "eventType": "PAYMENT_APPROVED"
+                }
+                """;
+
+        // Act
+        mockMvc.perform(post("/webhooks")
+                        .contentType(MediaType.APPLICATION_JSON)
+                .content(json1))
+        .andExpect(status().isOk());
+
+        mockMvc.perform(post("/webhooks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json2))
+                .andExpect(status().isOk());
+
+        // Assert
+        long totalEvents = webhookEventRepository.count();
+        assertEquals(2L, totalEvents);
+
+    }
+
+    @Test
+    void shouldRejectWebhookWithDifferentEventType()
+            throws Exception {
+
+        // Arrange
+        String json1 = """
+                {
+                    "externalId": "evt-001",
+                    "source": "payment-system",
+                    "payload": "{\\"amount\\":150.00}",
+                    "eventType": "PAYMENT_APPROVED"
+                }
+                """;
+        String json2 = """
+                {
+                    "externalId": "evt-001",
+                    "source": "payment-system",
+                    "payload": "{\\"amount\\":150.00}",
+                    "eventType": "PAYMENT_DECLINED"
+                }
+                """;
+        // Act
+        mockMvc.perform(post("/webhooks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json1))
+                .andExpect(status().isOk()
+        );
+        mockMvc.perform(post("/webhooks")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(json2))
+                .andExpect(status().isConflict())
+                        .andExpect(jsonPath("$.error")
+                                .value("Webhook already exists with different content"));
+
+
+        // Assert
+        long totalEvents = webhookEventRepository.count();
+        assertEquals(1L, totalEvents);
+
+        Optional<WebhookEvent> event = webhookEventRepository
+                .findBySourceAndExternalId("payment-system", "evt-001");
+
+        WebhookEvent savedEvent = event.orElseThrow();
+
+        EventType originalEventType = savedEvent.getEventType();
+
+        assertEquals(EventType.PAYMENT_APPROVED, originalEventType);
+
+
+    }
+
+
 
 }
